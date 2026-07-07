@@ -1,0 +1,46 @@
+services:
+  backup:
+    image: offen/docker-volume-backup:${BACKUP_VERSION:-latest}
+    container_name: backup
+    restart: unless-stopped
+    volumes:
+      # OtterOps service configs and data to backup (read-only)
+      - ../traefik/config:/backup/traefik-config:ro
+      - ../traefik/logs:/backup/traefik-logs:ro
+      - ../monitoring/prometheus/config:/backup/prometheus-config:ro
+      - ../monitoring/prometheus/data:/backup/prometheus-data:ro
+      - ../monitoring/grafana/config:/backup/grafana-config:ro
+      - ../monitoring/grafana/data:/backup/grafana-data:ro
+      - ../monitoring/grafana/dashboards:/backup/grafana-dashboards:ro
+      - ../monitoring/alertmanager/config:/backup/alertmanager-config:ro
+      - ../monitoring/alertmanager/data:/backup/alertmanager-data:ro
+      - ../monitoring/loki/data:/backup/loki-data:ro
+      - ../fail2ban/config:/backup/fail2ban-config:ro
+      - ../fail2ban/fail2ban-db:/backup/fail2ban-db:ro
+      - ../portainer/data:/backup/portainer-data:ro
+      - ../termix/data:/backup/termix-data:ro
+      - ../docker-gc/docker-gc-exclude:/backup/docker-gc-exclude:ro
+      # Docker socket for container stop/start during backup
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Backup destination
+      - ${BACKUP_DESTINATION:-/mnt/external/backups}:/archive
+      # Put scratch tar creation on external storage so leaked deleted files cannot fill root
+      - ${BACKUP_TEMP_DIR:-/mnt/external/backup/.tmp}:/tmp
+    environment:
+      - TZ=${TZ:-UTC}
+      - BACKUP_CRON_EXPRESSION=${BACKUP_CRON:-0 2 * * *}
+      - BACKUP_FILENAME=media-server-backup-%Y%m%d-%H%M%S.tar.gz
+      - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-7}
+      - BACKUP_PRUNING_LEEWAY=1m
+      - BACKUP_COMPRESSION=gz
+      - BACKUP_EXCLUDE_REGEXP=(^|/).*(\.db-(shm|wal|journal)|-(shm|wal|journal))$
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+    networks:
+      - mgmt-net
+    labels:
+      - "traefik.enable=false"

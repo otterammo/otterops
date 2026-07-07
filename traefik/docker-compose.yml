@@ -1,0 +1,99 @@
+services:
+  traefik:
+    image: traefik:${TRAEFIK_VERSION:-v3.6.6}
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      # Enable Docker provider
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      # File provider for TLS config
+      - "--providers.file.directory=/config"
+      - "--providers.file.watch=false"
+      # Entry points
+      - "--entrypoints.web.address=:${TRAEFIK_WEB_PORT:-80}"
+      - "--entrypoints.jellyfin.address=:${JELLYFIN_PORT:-8096}"
+      - "--entrypoints.jellyseerr.address=:${JELLYSEERR_PORT:-5055}"
+      - "--entrypoints.sonarr.address=:${SONARR_PORT:-8989}"
+      - "--entrypoints.radarr.address=:${RADARR_PORT:-7878}"
+      - "--entrypoints.prowlarr.address=:${PROWLARR_PORT:-9696}"
+      - "--entrypoints.bazarr.address=:${BAZARR_PORT:-6767}"
+      - "--entrypoints.flaresolverr.address=:${FLARESOLVERR_PORT:-8191}"
+      - "--entrypoints.qbittorrent.address=:${QBITTORRENT_PORT:-8080}"
+      - "--entrypoints.tunarr.address=:${TUNARR_PORT:-8000}"
+      - "--entrypoints.grafana.address=:${GRAFANA_ENTRYPOINT_PORT:-3000}"
+      - "--entrypoints.prometheus.address=:${PROMETHEUS_PORT:-9090}"
+      - "--entrypoints.alertmanager.address=:${ALERTMANAGER_PORT:-9093}"
+      - "--entrypoints.web-ui.address=:${WEB_UI_PORT:-3001}"
+      - "--entrypoints.portainer.address=:${PORTAINER_PORT:-9000}"
+      - "--entrypoints.cadvisor.address=:${CADVISOR_PORT:-8081}"
+      - "--entrypoints.dozzle.address=:${DOZZLE_PORT:-8082}"
+      - "--entrypoints.traefik.address=:${TRAEFIK_PORT:-8085}"
+      - "--entrypoints.immich.address=:${IMMICH_PORT:-2283}"
+      # API and dashboard
+      - "--api.dashboard=true"
+      - "--api.insecure=false"
+      # Health check endpoint
+      - "--ping=true"
+      - "--ping.entrypoint=web"
+      # Metrics
+      - "--metrics.prometheus=true"
+      - "--metrics.prometheus.entryPoint=prometheus"
+      # Logs
+      - "--log.level=INFO"
+      - "--accesslog=true"
+      - "--accesslog.filepath=/var/log/traefik/access.log"
+      - "--accesslog.bufferingsize=100"
+    ports:
+      - "${TRAEFIK_WEB_PORT:-80}:${TRAEFIK_WEB_PORT:-80}"       # HTTP entry point
+      - "${JELLYFIN_PORT:-8096}:${JELLYFIN_PORT:-8096}"   # Jellyfin
+      - "${JELLYSEERR_PORT:-5055}:${JELLYSEERR_PORT:-5055}"   # Jellyseerr
+      - "${SONARR_PORT:-8989}:${SONARR_PORT:-8989}"   # Sonarr
+      - "${RADARR_PORT:-7878}:${RADARR_PORT:-7878}"   # Radarr
+      - "${PROWLARR_PORT:-9696}:${PROWLARR_PORT:-9696}"   # Prowlarr
+      - "${BAZARR_PORT:-6767}:${BAZARR_PORT:-6767}"   # Bazarr
+      - "${FLARESOLVERR_PORT:-8191}:${FLARESOLVERR_PORT:-8191}"   # FlareSolverr
+      - "${QBITTORRENT_PORT:-8080}:${QBITTORRENT_PORT:-8080}"   # qBittorrent
+      - "${TUNARR_PORT:-8000}:${TUNARR_PORT:-8000}"   # Tunarr
+      - "${GRAFANA_ENTRYPOINT_PORT:-3000}:${GRAFANA_ENTRYPOINT_PORT:-3000}"   # Grafana
+      - "${PROMETHEUS_PORT:-9090}:${PROMETHEUS_PORT:-9090}"   # Prometheus
+      - "${ALERTMANAGER_PORT:-9093}:${ALERTMANAGER_PORT:-9093}"   # Alertmanager
+      - "${WEB_UI_PORT:-3001}:${WEB_UI_PORT:-3001}"   # Web UI
+      - "${PORTAINER_PORT:-9000}:${PORTAINER_PORT:-9000}"   # Portainer
+      - "${CADVISOR_PORT:-8081}:${CADVISOR_PORT:-8081}"   # cAdvisor
+      - "${DOZZLE_PORT:-8082}:${DOZZLE_PORT:-8082}"   # Dozzle
+      - "${TRAEFIK_PORT:-8085}:${TRAEFIK_PORT:-8085}"   # Traefik Dashboard
+      - "${IMMICH_PORT:-2283}:${IMMICH_PORT:-2283}"   # Immich
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./logs:/var/log/traefik
+      - ./config:/config
+    environment:
+      - TZ=${TZ:-UTC}
+      - DOCKER_API_VERSION=1.44
+    networks:
+      - dmz-net
+      - frontend-net
+      - backend-net
+      - security-net
+      - download-net
+      - mgmt-net
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entrypoint=web", "--entrypoints.web.address=:${TRAEFIK_WEB_PORT:-80}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 128M
+    labels:
+      - "autoheal=true"
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`${TAILSCALE_HOST}`)"
+      - "traefik.http.routers.traefik-dashboard.entrypoints=traefik"
+      - "traefik.http.routers.traefik-dashboard.tls=true"
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"

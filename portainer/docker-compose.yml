@@ -1,0 +1,28 @@
+services:
+  portainer:
+    image: portainer/portainer-ce:${PORTAINER_VERSION:-lts}
+    container_name: portainer
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/data
+    environment:
+      - TZ=${TZ:-UTC}
+    networks:
+      - mgmt-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 64M
+    # The stock Portainer image is scratch-based, so it does not include a native healthcheck command.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=mgmt-net"
+      - "traefik.http.routers.portainer.rule=Host(`${TAILSCALE_HOST}`)"
+      - "traefik.http.routers.portainer.entrypoints=portainer"
+      - "traefik.http.routers.portainer.tls=true"
+      - "traefik.http.services.portainer.loadbalancer.server.port=${PORTAINER_PORT:-9000}"

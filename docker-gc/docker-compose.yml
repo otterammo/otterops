@@ -1,0 +1,26 @@
+services:
+  docker-gc:
+    image: clockworksoul/docker-gc-cron:${DOCKER_GC_VERSION:-latest}
+    container_name: docker-gc
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # Direct Docker socket access; this stack does not include a socket proxy.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Keep a local exclusion list for pinned images/containers.
+      - ./docker-gc-exclude:/etc/docker-gc-exclude:ro
+    environment:
+      - CRON=30 3 * * 0
+      - FORCE_IMAGE_REMOVAL=0
+      - FORCE_CONTAINER_REMOVAL=0
+      - GRACE_PERIOD_SECONDS=604800
+      - DRY_RUN=0
+      - CLEAN_UP_VOLUMES=0
+      - REMOVE_VOLUMES=0
+      - REMOVE_ASSOCIATED_VOLUME=0
+      - TZ=${TZ:-UTC}
+    networks:
+      - mgmt-net
+    labels:
+      - "traefik.enable=false"

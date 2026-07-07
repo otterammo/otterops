@@ -1,0 +1,15 @@
+services:
+  termix:
+    image: ghcr.io/lukegus/termix:${TERMIX_VERSION:-release-2.2.0}
+    container_name: termix
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - mgmt-net
+    ports:
+      - "${TERMIX_PORT:-8083}:${TERMIX_INTERNAL_PORT:-8080}"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=8080

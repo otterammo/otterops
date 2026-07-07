@@ -1,0 +1,28 @@
+networks:
+  dmz-net:
+    name: dmz-net
+    external: true
+
+  frontend-net:
+    name: frontend-net
+    external: true
+
+  backend-net:
+    name: backend-net
+    external: true
+
+  download-net:
+    name: download-net
+    external: true
+
+  mgmt-net:
+    name: mgmt-net
+    external: true
+
+  security-net:
+    name: security-net
+    external: true
+
+  immich-net:
+    name: immich-net
+    external: true

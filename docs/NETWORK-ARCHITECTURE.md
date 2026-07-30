@@ -1,332 +1,160 @@
-# Network Architecture
+# OtterOps Network Architecture
+
+Last reviewed: 2026-07-30
 
 ## Overview
-This document describes the current network architecture for the media server host running Docker containers orchestrated through Docker Compose. The stack uses segmented bridge networks, Traefik entrypoints with TLS, and Cloudflared for public access.
 
-## 1. Network Topology Overview
+`otterops` runs the operations and gateway stack for `otterops.husky-escalator.ts.net`. The stack uses Docker Compose, externally managed Docker bridge networks, Traefik entrypoints, Cloudflared public ingress, and Tailscale MagicDNS for cross-host access.
+
+Traefik still publishes entrypoints for several sibling-stack services so existing ports and routes remain stable. That does not make `otterops` the owner of media, AI, or `otternet` application data.
+
+## Host Boundary
+
+| Item | Value |
+|---|---|
+| Hostname | `otterops` |
+| Tailscale MagicDNS | `otterops.husky-escalator.ts.net` |
+| Tailscale IPv4 | `100.95.40.101` |
+| LAN IPv4 | `10.0.0.33/24` |
+| Primary LAN interface | `eno1` |
+| Default gateway | `10.0.0.1` |
+
+## Topology
 
 ```mermaid
 graph TB
-    INET[Internet Users]
-    TAIL[Admin Users - Tailscale]
-
-    CFD[Cloudflared<br/>dmz-net]
-    TR[Traefik<br/>dmz-net]
-    FRONT[User Services<br/>Jellyfin, Jellyseerr, Web UI<br/>frontend-net]
-    BACK[Automation Services<br/>Sonarr, Radarr, Prowlarr, Bazarr<br/>backend-net]
-    DL[Download Stack<br/>Gluetun, qBittorrent<br/>download-net]
-    MGMT[Monitoring and Ops<br/>Prometheus, Grafana, Loki, Dozzle, Portainer<br/>mgmt-net]
-    INET --> CFD --> TR
-    TAIL --> TR
-    TR --> FRONT
-    TR --> BACK
-    BACK --> DL
-    TR --> MGMT
-```
-
-## 2. External Access and Ingress
-
-```mermaid
-graph LR
-    USERS[Public Users]
-    ADM[Admin Users - Tailscale]
+    PUBLIC[Public users]
+    TAILNET[Tailscale and LAN users]
     CF[Cloudflare]
-    CFD[Cloudflared]
-    TR[Traefik]
-    PUB[Public Services]
-    ADM_SVC[Admin Services]
+    CFD[cloudflared<br/>dmz-net]
+    TR[Traefik<br/>dmz/frontend/backend/download/mgmt/security]
+    OPS[Local ops services<br/>Grafana, Prometheus, Alertmanager,<br/>Dozzle, Portainer, cAdvisor]
+    DIRECT[Direct host publishes<br/>Termix, node-exporter, cAdvisor]
+    OTTERNET[otternet upstream<br/>otternet:3002]
+    OTTERMEDIA[ottermedia upstream<br/>ottermedia.husky-escalator.ts.net]
 
-    USERS --> CF
-    CF --> CFD
-    CFD --> TR
-    TR --> PUB
-
-    ADM --> TR --> ADM_SVC
-
-    style TR fill:#9cf,stroke:#333,color:#336699
-    style CFD fill:#f96,stroke:#333,color:#9a4d00
+    PUBLIC --> CF --> CFD --> TR
+    TAILNET --> TR
+    TAILNET --> DIRECT
+    TR --> OPS
+    TR --> OTTERNET
+    TR --> OTTERMEDIA
 ```
 
-Public services include Jellyfin, Jellyseerr, and the Web UI landing page. Admin services are exposed on Traefik entrypoints and limited to Tailscale access.
+## Docker Networks
 
-## 3. Port Exposure Strategy
+All networks in `networks.yml` are external. Create them before starting the stack; do not delete or recreate shared networks during normal maintenance.
 
-### Traefik Entrypoints (Host Ports)
+| Network | Bridge gateway | Current otterops members | Purpose |
+|---|---:|---|---|
+| `dmz-net` | `172.20.0.1/24` | `traefik`, `cloudflared` | Public tunnel edge and reverse proxy ingress |
+| `frontend-net` | `172.20.1.1/24` | `traefik`, `grafana`, `prometheus` | Frontend-adjacent gateway and monitoring reachability |
+| `backend-net` | `172.20.2.1/24` | `traefik`, `prometheus` | Backend gateway and monitoring reachability |
+| `download-net` | `172.20.3.1/24` | `traefik`, `prometheus`, `autoheal` | Preserved shared download entrypoint network |
+| `mgmt-net` | `172.20.4.1/24` | `traefik`, `prometheus`, `grafana`, `alertmanager`, `loki`, `promtail`, `cadvisor`, `node-exporter`, `dozzle`, `portainer`, `termix`, `backup`, `docker-gc`, `autoheal` | Monitoring and administration |
+| `security-net` | `172.20.5.1/24` | `traefik` | Security/gateway segment |
+| `immich-net` | `172.20.6.1/24` | none | Declared for shared compatibility; no current local otterops service |
 
-| Host Port | Entrypoint | Typical Service | Notes |
+`fail2ban` uses host networking so it can inspect host logs and apply host-level bans.
+
+## Traefik Entrypoints
+
+Traefik owns host entrypoints and must keep the existing ports unless an explicit migration is planned.
+
+| Host port | Entrypoint | Current local route or role |
+|---:|---|---|
+| `80` | `web` | Cloudflared public routes from `traefik/config/public-routes.yml` |
+| `2283` | `immich` | Preserved shared entrypoint; no local otterops container route |
+| `3000` | `grafana` | Grafana |
+| `3001` | `web-ui` | Preserved gateway entrypoint; no local otterops container route |
+| `5055` | `jellyseerr` | Preserved media entrypoint; public route forwards to `ottermedia` |
+| `6767` | `bazarr` | Preserved media entrypoint; no local otterops container route |
+| `7878` | `radarr` | Preserved media entrypoint; no local otterops container route |
+| `8000` | `tunarr` | Preserved media entrypoint; no local otterops container route |
+| `8080` | `qbittorrent` | Preserved media entrypoint; no local otterops container route |
+| `8081` | `cadvisor` | cAdvisor through Traefik |
+| `8082` | `dozzle` | Dozzle |
+| `8085` | `traefik` | Traefik dashboard |
+| `8096` | `jellyfin` | Preserved media entrypoint; public route forwards to `ottermedia` |
+| `8191` | `flaresolverr` | Preserved media entrypoint; no local otterops container route |
+| `8989` | `sonarr` | Preserved media entrypoint; no local otterops container route |
+| `9000` | `portainer` | Portainer |
+| `9090` | `prometheus` | Prometheus and Traefik metrics entrypoint |
+| `9093` | `alertmanager` | Alertmanager |
+| `9696` | `prowlarr` | Preserved media entrypoint; no local otterops container route |
+
+TLS is configured by `traefik/config/tls.yml` with `sniStrict: true` and the Tailscale certificate files mounted at `/config/certs/tailscale.crt` and `/config/certs/tailscale.key`.
+
+## Public Gateway Routes
+
+Cloudflared connects to Traefik on `dmz-net`. Public routing is declared in `traefik/config/public-routes.yml`.
+
+| Public hostname | Traefik router | Upstream | Owner of upstream workload |
 |---|---|---|---|
-| 80 | web | Jellyfin, Jellyseerr, Web UI (public) | HTTP entrypoint, routed by host header |
-| 3000 | grafana | Grafana | TLS over Tailscale |
-| 3001 | web-ui | Web UI admin | TLS over Tailscale |
-| 5055 | jellyseerr | Jellyseerr admin | TLS over Tailscale |
-| 6767 | bazarr | Bazarr | TLS over Tailscale |
-| 7878 | radarr | Radarr | TLS over Tailscale |
-| 8080 | qbittorrent | qBittorrent | TLS over Tailscale |
-| 8081 | cadvisor | cAdvisor | TLS over Tailscale |
-| 8082 | dozzle | Dozzle | TLS over Tailscale |
-| 8085 | traefik | Traefik dashboard | TLS over Tailscale |
-| 9000 | portainer | Portainer | TLS over Tailscale |
-| 8096 | jellyfin | Jellyfin admin | TLS over Tailscale |
-| 8989 | sonarr | Sonarr | TLS over Tailscale |
-| 9090 | prometheus | Prometheus | TLS over Tailscale |
-| 9093 | alertmanager | Alertmanager | TLS over Tailscale |
-| 9696 | prowlarr | Prowlarr | TLS over Tailscale |
+| `otterammo.xyz` | `public-otternet` | `http://otternet:3002` | `otternet` |
+| `jellyfin.otterammo.xyz` | `public-jellyfin` | `http://ottermedia.husky-escalator.ts.net:8096` | `ottermedia` |
+| `jellyseerr.otterammo.xyz` | `public-jellyseerr` | `http://ottermedia.husky-escalator.ts.net:5055` | `ottermedia` |
 
-TLS is enabled per-entrypoint. There is no dedicated port 443 entrypoint in this stack.
+The `public-chain` middleware applies global rate limiting and security headers. It does not add application authentication; authentication is handled by the upstream applications where present.
 
-### Non-Traefik Host Ports
+## Local Admin Routes
 
-- **6881 (TCP/UDP)**: BitTorrent traffic (Gluetun port forwarding)
+Admin and monitoring services use Traefik labels with ``Host(`otterops.husky-escalator.ts.net`)`` and their dedicated entrypoints.
 
-## 4. Network Segmentation and Modes
+| Service | Port | Upstream container port | Notes |
+|---|---:|---:|---|
+| Grafana | `3000` | `3000` | Uses `secrets/grafana_admin_password` |
+| Prometheus | `9090` | `9090` | Also receives Traefik metrics |
+| Alertmanager | `9093` | `9093` | Receives Prometheus alerts |
+| cAdvisor | `8081` | `8080` | Also directly published on host `8888` |
+| Dozzle | `8082` | `8080` | Docker socket read-only |
+| Portainer | `9000` | `9000` | Docker socket and `portainer/data` |
+| Traefik dashboard | `8085` | `api@internal` | Router service is Traefik internal API |
 
-### Network Segments
+The current compose labels do not attach the `admin-chain` middleware to these local admin routes. See [External Access Audit](EXTERNAL-ACCESS-AUDIT.md) before broadening reachability.
 
-- **dmz-net**: Traefik, Cloudflared
-- **frontend-net**: Jellyfin, Jellyseerr, Web UI, Grafana
-- **backend-net**: Sonarr, Radarr, Prowlarr, Bazarr, Jellyseerr
-- **download-net**: Gluetun, qBittorrent (via Gluetun), Sonarr, Radarr, Prowlarr
-- **mgmt-net**: Prometheus, Alertmanager, Grafana, cAdvisor, Node Exporter, Dozzle, Portainer, Loki, Promtail, Autoheal, Backup
-- **security-net**: Reserved for security-related services
+## Direct Host Publishes
 
-### Network Modes
+These ports bypass Traefik and TLS:
 
-- **Bridge networks**: Segmented networks above (dmz-net, frontend-net, backend-net, download-net, mgmt-net, security-net)
-- **Host network**: `fail2ban` (needs host iptables and log access)
-- **Service network mode**: `qbittorrent` uses `network_mode: service:gluetun`
+| Service | Host port | Container port | Use |
+|---|---:|---:|---|
+| `termix` | `8083` | `8080` | Browser terminal |
+| `cadvisor` | `8888` | `8080` | Direct cAdvisor metrics/UI |
+| `node-exporter` | `9100` | `9100` | Host metrics |
 
-## 5. Media Content Flow
+## Monitoring Flow
 
-```mermaid
-graph TB
-    subgraph "User Interface"
-        USER[User]
-        JS[Jellyseerr<br/>Request Content]
-    end
+Prometheus runs on `mgmt-net` and is also attached to `frontend-net`, `backend-net`, and `download-net` for scrape reachability. Current local scrape targets include:
 
-    subgraph "Content Automation"
-        SON[Sonarr<br/>TV Shows]
-        RAD[Radarr<br/>Movies]
-        PRO[Prowlarr<br/>Indexers]
-    end
+- `prometheus` at `http://localhost:9090/metrics`
+- `node-exporter` at `http://node-exporter:9100/metrics`
+- `cadvisor` at `http://cadvisor:8080/metrics`
+- `traefik` at `http://traefik:9090/metrics`
+- `alertmanager` at `http://alertmanager:9093/metrics`
 
-    subgraph "Download Layer"
-        GLU[Gluetun VPN]
-        QB[qBittorrent<br/>via VPN]
-    end
+Grafana reads Prometheus at `http://prometheus:9090` and Loki at `http://loki:3100`. Promtail ships host logs, Docker container logs, and Traefik access logs to Loki.
 
-    subgraph "Storage"
-        DL[Downloads]
-        MEDIA[Media Library]
-    end
+## Operational Checks
 
-    subgraph "Playback"
-        JF[Jellyfin<br/>Stream Media]
-    end
+From `otterops`:
 
-    USER --> JS
-    JS --> SON
-    JS --> RAD
-    SON --> PRO
-    RAD --> PRO
-    PRO --> QB
-    QB --> GLU
-    QB --> DL
-    SON --> MEDIA
-    RAD --> MEDIA
-    DL -.->|Import| SON
-    DL -.->|Import| RAD
-    MEDIA --> JF
-    JF --> USER
-
-    style GLU fill:#9f6,stroke:#333,color:#2f6b1f
-    style JF fill:#fcf,stroke:#333,color:#7a3b7a
-    style JS fill:#fcf,stroke:#333,color:#7a3b7a
+```bash
+COMPOSE_ENV_FILES=port_pins,.env,version_pins docker compose config --quiet
+COMPOSE_ENV_FILES=port_pins,.env,version_pins docker compose ps
 ```
 
-## 6. Subtitle Management Flow
+Network-specific checks:
 
-```mermaid
-graph LR
-    subgraph "Automation"
-        SON[Sonarr<br/>TV Shows]
-        RAD[Radarr<br/>Movies]
-        BAZ[Bazarr<br/>Subtitles]
-    end
-
-    subgraph "Storage"
-        TV[TV Shows<br/>/media/tv]
-        MOVIES[Movies<br/>/media/movies]
-    end
-
-    SON -.->|Notify| BAZ
-    RAD -.->|Notify| BAZ
-    BAZ -->|Download| TV
-    BAZ -->|Download| MOVIES
-    SON --> TV
-    RAD --> MOVIES
-
-    style BAZ fill:#ff9,stroke:#333,color:#8a7a00
+```bash
+docker network inspect dmz-net frontend-net backend-net download-net mgmt-net security-net immich-net
+curl -kfsS https://otterops.husky-escalator.ts.net:3000/api/health
+curl -fsS http://otterops.husky-escalator.ts.net:9100/metrics >/dev/null
 ```
 
-## 7. VPN and Download Security
+## Related Docs
 
-```mermaid
-graph TB
-    subgraph "Internet"
-        VPN_PROV[VPN Provider<br/>Mullvad Wireguard]
-        TRACKERS[Torrent Trackers]
-    end
-
-    subgraph "download-net"
-        GLU[Gluetun<br/>VPN Gateway<br/>TCP/UDP 6881]
-        QB[qBittorrent<br/>network_mode: service:gluetun]
-        AH[Autoheal<br/>Monitor]
-        SERVARR[Sonarr/Radarr]
-    end
-
-    GLU -->|Encrypted WireGuard| VPN_PROV
-    QB -.->|Uses network of| GLU
-    GLU <-->|Via VPN| TRACKERS
-    SERVARR -->|Add Torrents| GLU
-    AH -.->|Health Check| GLU
-    AH -.->|Auto Restart| GLU
-
-    style GLU fill:#9f6,stroke:#333,color:#2f6b1f
-    style VPN_PROV fill:#9f6,stroke:#333,color:#2f6b1f
-    style QB fill:#ff9,stroke:#333,color:#8a7a00
-```
-
-## 8. Monitoring and Logging
-
-```mermaid
-graph TB
-    subgraph "Metrics Collection"
-        NODE[Node Exporter<br/>9100]
-        CAD[cAdvisor<br/>8080]
-    end
-
-    subgraph "Metrics Processing"
-        PROM[Prometheus<br/>9090]
-        ALERT[Alertmanager<br/>9093]
-    end
-
-    subgraph "Log Aggregation"
-        LOKI[Loki<br/>3100]
-        PT[Promtail<br/>9080]
-    end
-
-    subgraph "Visualization"
-        GRAF[Grafana<br/>3000]
-        DOZ[Dozzle<br/>8080]
-    end
-
-    NODE -->|Scrape| PROM
-    CAD -->|Scrape| PROM
-    PROM -->|Query| GRAF
-    PROM -->|Send| ALERT
-
-    PT --> LOKI
-    LOKI --> GRAF
-
-    style PROM fill:#ff9,stroke:#333,color:#8a7a00
-    style GRAF fill:#9cf,stroke:#333,color:#336699
-```
-
-## 9. Service Discovery and Management
-
-```mermaid
-graph TB
-    subgraph "Host"
-        DOCKER[Docker Engine<br/>/var/run/docker.sock]
-    end
-
-    subgraph "Management Layer"
-        TR[Traefik<br/>Auto-discovery]
-        DOZ[Dozzle<br/>Log Viewer]
-        POR[Portainer<br/>Container Manager]
-        AH[Autoheal<br/>Health Monitor]
-        CAD[cAdvisor<br/>Metrics]
-    end
-
-    subgraph "All Services"
-        SVC[Containers<br/>with labels & health checks]
-    end
-
-    DOCKER -.->|Read| TR
-    DOCKER -.->|Read| DOZ
-    DOCKER -.->|Control| POR
-    DOCKER -.->|Control| AH
-    DOCKER -.->|Monitor| CAD
-    TR -->|Route to| SVC
-    POR -->|Manage| SVC
-    AH -.->|Restart unhealthy| SVC
-
-    style TR fill:#9cf,stroke:#333,color:#336699
-    style DOCKER fill:#f96,stroke:#333,color:#9a4d00
-```
-
-## 10. Access Paths
-
-- **Public access**: Cloudflared tunnel to Traefik entrypoint `web` (port 80). Hostnames map to `PUBLIC_JELLYFIN_DOMAIN`, `PUBLIC_JELLYSEERR_DOMAIN`, and `PUBLIC_DASHBOARD_DOMAIN`.
-- **Admin access**: `https://<TAILSCALE_HOST>:<entrypoint>` on the tailnet.
-
-## 11. Service Communication Patterns
-
-### Content Request Flow
-```
-User -> Jellyseerr -> Sonarr/Radarr -> Prowlarr (indexers) -> qBittorrent (via Gluetun VPN) -> Downloads
-```
-
-### Content Organization Flow
-```
-Downloads -> Sonarr/Radarr (organize) -> Media Storage -> Jellyfin (stream)
-Bazarr -> Download subtitles -> Media Storage
-```
-
-### Monitoring Flow
-```
-Node Exporter/cAdvisor -> Prometheus -> Grafana (visualization)
-Prometheus -> Alertmanager (alerts)
-Promtail -> Loki -> Grafana (logs)
-```
-
-## 12. Security Layers
-
-1. **VPN Isolation**: All torrent traffic forced through Gluetun VPN
-2. **Fail2ban**: Monitors logs and blocks malicious IPs at host level
-3. **Traefik**: Reverse proxy with per-entrypoint TLS
-4. **Cloudflared**: Secure public access without port forwarding
-5. **Secrets**: Sensitive credentials stored as Docker secrets
-6. **Autoheal**: Automatically restarts unhealthy containers
-
-## 13. Dependencies
-
-1. Traefik (reverse proxy and entrypoints)
-2. Gluetun (VPN gateway)
-3. qBittorrent (depends on Gluetun network)
-4. Cloudflared (depends on Traefik)
-5. Jellyfin, Jellyseerr, Servarr stack
-6. Monitoring and logging stack
-
-## 14. Resource Allocation
-
-- **Heavy**: Jellyfin (2G), qBittorrent (4G), Sonarr (1G)
-- **Medium**: Grafana (256M), Radarr/Bazarr (512M), Prometheus (512M)
-- **Light**: Alertmanager/cAdvisor/Node Exporter (128M to 256M)
-
-## 15. Health Monitoring
-
-Most services implement health checks:
-- **HTTP-based**: Most web services (curl/wget to health endpoints)
-- **Command-based**: fail2ban (fail2ban-client ping)
-- **VPN-specific**: Gluetun (connectivity to 1.1.1.1:443)
-- **Container-only**: Portainer (scratch-based image; checked via Docker container status)
-
-## 16. Key Features
-
-1. **Auto-healing**: Gluetun VPN container auto-restarts on failure
-2. **Service discovery**: Traefik auto-discovers services via Docker labels
-3. **Centralized logging**: Loki and Dozzle provide log access
-4. **Metrics collection**: Prometheus and Grafana cover the full stack
-5. **Secure downloads**: VPN kill-switch ensures no leaks
+- [Infrastructure Inventory](INFRASTRUCTURE-INVENTORY.md)
+- [External Access Audit](EXTERNAL-ACCESS-AUDIT.md)
+- [Monitoring Verification](MONITORING-VERIFICATION.md)
+- [Internal DNS Strategy](INTERNAL-DNS-STRATEGY.md)

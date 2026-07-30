@@ -111,7 +111,7 @@ Admin and monitoring services use Traefik labels with ``Host(`otterops.husky-esc
 | Portainer | `9000` | `9000` | Docker socket and `portainer/data` |
 | Traefik dashboard | `8085` | `api@internal` | Router service is Traefik internal API |
 
-The current compose labels do not attach the `admin-chain` middleware to these local admin routes. See [External Access Audit](../history/EXTERNAL-ACCESS-AUDIT.md) before broadening reachability.
+The current compose labels do not attach the `admin-chain` middleware to these local admin routes. See [External Access Audit](../history/external-access-audit.md) before broadening reachability.
 
 ## Direct Host Publishes
 
@@ -154,7 +154,7 @@ curl -fsS http://otterops.husky-escalator.ts.net:9100/metrics >/dev/null
 
 ## Related Docs
 
-- [Infrastructure Inventory](../INFRASTRUCTURE-INVENTORY.md)
-- [External Access Audit](../history/EXTERNAL-ACCESS-AUDIT.md)
-- [Monitoring Verification](../operations/MONITORING-VERIFICATION.md)
-- [Internal DNS Strategy](INTERNAL-DNS-STRATEGY.md)
+- [Infrastructure Inventory](../infrastructure-inventory.md)
+- [External Access Audit](../history/external-access-audit.md)
+- [Monitoring Verification](../operations/monitoring-verification.md)
+- [Internal DNS Strategy](internal-dns-strategy.md)

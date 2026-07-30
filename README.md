@@ -106,6 +106,6 @@ Admin endpoints to verify include Grafana, Prometheus, Alertmanager, cAdvisor, D
 
 ## Documentation
 
-- Network architecture: `docs/NETWORK-ARCHITECTURE.md`
-- Secrets reference: `docs/SECRETS.md`
-- Repository independence report: `docs/INDEPENDENCE-AUDIT.md`
+- Network architecture: `docs/architecture/network-architecture.md`
+- Secrets reference: `docs/reference/secrets.md`
+- Repository independence report: `docs/history/independence-audit.md`

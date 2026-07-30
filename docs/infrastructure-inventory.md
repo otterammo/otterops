@@ -22,7 +22,7 @@ This repo does not own media libraries, media application data, AI workloads, or
 | Reference docs | `docs/reference/` |
 | Audit and migration history | `docs/history/` |
 | Backup helpers | `scripts/` |
-| Federated docs entrypoint | `docs/INFRASTRUCTURE-INVENTORY.md` |
+| Federated docs entrypoint | `docs/infrastructure-inventory.md` |
 
 The root compose file includes these service stacks:
 
@@ -121,7 +121,7 @@ Monitoring is local to the `monitoring/` stack:
 - Loki stores logs under `monitoring/loki/data`.
 - Promtail ships `/var/log`, Docker container logs, and Traefik access logs from `traefik/logs`.
 
-Open [Monitoring Verification](operations/MONITORING-VERIFICATION.md) for current dashboard and target checks.
+Open [Monitoring Verification](operations/monitoring-verification.md) for current dashboard and target checks.
 
 ## Backup and Recovery
 
@@ -137,7 +137,7 @@ The `backup` service uses `offen/docker-volume-backup` with:
 
 Scheduled backups include Traefik config/logs, Prometheus config/data, Grafana config/data/dashboards, Alertmanager config/data, Loki data, Fail2ban config/database, Portainer data, Termix data, and the Docker GC exclusion file. Media, AI, otternet, unrelated Docker volumes, and host logs outside explicit mounts are intentionally excluded.
 
-For recovery, extract the needed archive contents into the matching repo-local bind paths, then restart the affected service. Legacy helper scripts live in `scripts/backup-all.sh` and `scripts/restore-backup.sh`; review [Backup Verification](operations/BACKUP-VERIFICATION.md) before relying on them for automated-archive restores.
+For recovery, extract the needed archive contents into the matching repo-local bind paths, then restart the affected service. Legacy helper scripts live in `scripts/backup-all.sh` and `scripts/restore-backup.sh`; review [Backup Verification](operations/backup-verification.md) before relying on them for automated-archive restores.
 
 ## Secrets and Credentials
 
@@ -156,7 +156,7 @@ chmod 700 secrets
 chmod 600 secrets/*
 ```
 
-Open [Secrets](reference/SECRETS.md) for the reference-only secret map.
+Open [Secrets](reference/secrets.md) for the reference-only secret map.
 
 ## Verification
 
@@ -172,9 +172,9 @@ COMPOSE_ENV_FILES=port_pins,.env,version_pins docker compose ps
 From `otternet`, after pulling refreshed source docs:
 
 ```bash
-test -f /home/otterammo/otterops/docs/INFRASTRUCTURE-INVENTORY.md
+test -f /home/otterammo/otterops/docs/infrastructure-inventory.md
 docker compose up -d docs
-curl -fsS http://otternet:8000/federated/otterops/INFRASTRUCTURE-INVENTORY/ >/dev/null
+curl -fsS http://otternet:8000/federated/otterops/infrastructure-inventory/ >/dev/null
 ```
 
 Do not restore strict missing-link validation in `otternet` until both `otterops/docs` and `ottermedia/docs` are clean under the federated mount.
@@ -183,12 +183,12 @@ Do not restore strict missing-link validation in `otternet` until both `otterops
 
 | Need | Open next |
 |---|---|
-| Network topology, entrypoints, and gateway routes | [Network Architecture](architecture/NETWORK-ARCHITECTURE.md) |
-| Cross-host naming rules | [Internal DNS Strategy](architecture/INTERNAL-DNS-STRATEGY.md) |
-| Monitoring targets, dashboards, and logs | [Monitoring Verification](operations/MONITORING-VERIFICATION.md) |
-| Backup contents, retention, and restore notes | [Backup Verification](operations/BACKUP-VERIFICATION.md) |
-| Secret file map and permissions | [Secrets](reference/SECRETS.md) |
-| Public exposure and route risk notes | [External Access Audit](history/EXTERNAL-ACCESS-AUDIT.md) |
-| Repo independence and migration constraints | [Independence Audit](history/INDEPENDENCE-AUDIT.md) |
-| AI migration readiness notes | [OtterAI Migration Readiness](history/OTTERAI-MIGRATION-READINESS.md) |
-| Last burn-in status and endpoint checks | [Burn-In Report](history/BURN-IN-REPORT.md) |
+| Network topology, entrypoints, and gateway routes | [Network Architecture](architecture/network-architecture.md) |
+| Cross-host naming rules | [Internal DNS Strategy](architecture/internal-dns-strategy.md) |
+| Monitoring targets, dashboards, and logs | [Monitoring Verification](operations/monitoring-verification.md) |
+| Backup contents, retention, and restore notes | [Backup Verification](operations/backup-verification.md) |
+| Secret file map and permissions | [Secrets](reference/secrets.md) |
+| Public exposure and route risk notes | [External Access Audit](history/external-access-audit.md) |
+| Repo independence and migration constraints | [Independence Audit](history/independence-audit.md) |
+| AI migration readiness notes | [OtterAI Migration Readiness](history/otterai-migration-readiness.md) |
+| Last burn-in status and endpoint checks | [Burn-In Report](history/burn-in-report.md) |
